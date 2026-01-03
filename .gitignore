@@ -1,0 +1,22 @@
+# Node / Vite
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Python / Virtualenv
+backend/.venv/
+**/__pycache__/
+*.pyc
+
+# Local database
+recipes.db
+
+# Generated images and static artifacts
+backend/static/images/
+
+# Environment files
+.env
+
+# macOS
+.DS_Store
+

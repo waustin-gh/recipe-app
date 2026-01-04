@@ -35,6 +35,12 @@ export interface RecipeUpdatePayload {
     delete_image?: boolean;
 }
 
+export interface CookedMeal {
+  id: number;
+  recipe_id: number;
+  cooked_at?: string;
+}
+
 export interface CartItem {
   id: number;
   recipe_id: number;

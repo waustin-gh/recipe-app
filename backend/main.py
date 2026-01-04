@@ -58,6 +58,27 @@ def ensure_recipe_notes_column():
 
 ensure_recipe_notes_column()
 
+# Ensure larder columns exist
+def ensure_larder_columns():
+    try:
+        conn = sqlite3.connect("./recipes.db")
+        cur = conn.cursor()
+        cur.execute("PRAGMA table_info(larder_items)")
+        cols = [row[1] for row in cur.fetchall()]
+        if "qty" not in cols:
+            cur.execute("ALTER TABLE larder_items ADD COLUMN qty INTEGER DEFAULT 0")
+        if "unit" not in cols:
+            cur.execute("ALTER TABLE larder_items ADD COLUMN unit TEXT")
+        conn.commit()
+    except Exception as e:
+        print("Failed to ensure larder columns:", e)
+    finally:
+        try:
+            conn.close()
+        except:
+            pass
+
+ensure_larder_columns()
 # Mount static files
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
@@ -626,3 +647,272 @@ def delete_recipe(recipe_id: int, db: Session = Depends(get_db)):
     db.delete(recipe)
     db.commit()
     return {"message": "Recipe deleted"}
+
+# Larder Endpoints and Suggestions
+
+@app.get("/larder", response_model=List[schemas.LarderItem])
+def get_larder(db: Session = Depends(get_db)):
+    return db.query(models.LarderItem).order_by(models.LarderItem.name.asc()).all()
+
+@app.post("/larder", response_model=schemas.LarderItem)
+def add_larder_item(item: schemas.LarderItemCreate, db: Session = Depends(get_db)):
+    name = item.name.strip().lower()
+    if not name:
+        raise HTTPException(status_code=400, detail="Invalid name")
+    existing = db.query(models.LarderItem).filter(models.LarderItem.name == name).first()
+    if existing:
+        # update qty/unit if provided
+        if item.qty is not None:
+            try:
+                tenths = int(round(float(item.qty) * 10))
+                tenths = max(0, min(100000, tenths))
+                existing.qty = tenths
+            except:
+                pass
+        if item.unit is not None:
+            existing.unit = (item.unit or "").strip().lower()
+        db.commit()
+        db.refresh(existing)
+        return existing
+    li = models.LarderItem(name=name)
+    if item.qty is not None:
+        try:
+            tenths = int(round(float(item.qty) * 10))
+            tenths = max(0, min(100000, tenths))
+            li.qty = tenths
+        except:
+            li.qty = 0
+    if item.unit is not None:
+        li.unit = (item.unit or "").strip().lower()
+    db.add(li)
+    db.commit()
+    db.refresh(li)
+    return li
+
+@app.delete("/larder/{name}")
+def remove_larder_item(name: str, db: Session = Depends(get_db)):
+    n = name.strip().lower()
+    item = db.query(models.LarderItem).filter(models.LarderItem.name == n).first()
+    if item:
+        db.delete(item)
+        db.commit()
+    return {"message": "Removed"}
+
+@app.get("/suggested-recipes")
+def suggested_recipes(db: Session = Depends(get_db)):
+    larder_items = db.query(models.LarderItem).all()
+    synonyms = {s.alias.strip().lower(): s.canonical.strip().lower() for s in db.query(models.Synonym).all()}
+    unit_alias = {
+        "tsp": "tsp", "tsps": "tsp", "teaspoon": "tsp", "teaspoons": "tsp",
+        "tbsp": "tbsp", "tbsps": "tbsp", "tablespoon": "tbsp", "tablespoons": "tbsp",
+        "cup": "cup", "cups": "cup",
+        "oz": "oz", "ounce": "oz", "ounces": "oz",
+        "lb": "lb", "lbs": "lb", "pound": "lb", "pounds": "lb",
+        "g": "g", "gram": "g", "grams": "g",
+        "kg": "kg", "kilogram": "kg", "kilograms": "kg",
+        "clove": "clove", "cloves": "clove",
+        "can": "can", "cans": "can",
+        "inch": "inch", "inches": "inch"
+    }
+    vol_to_tsp = {"tsp": 1.0, "tbsp": 3.0, "cup": 48.0}
+    mass_to_oz = {"oz": 1.0, "lb": 16.0}
+    mass_to_g = {"g": 1.0, "kg": 1000.0}
+    def singularize_local(s: str) -> str:
+        s = s.strip().lower()
+        if s.endswith("ies"):
+            return s[:-3] + "y"
+        if s.endswith("sses") or s.endswith("us") or s.endswith("ss"):
+            return s
+        if s.endswith("s"):
+            return s[:-1]
+        return s
+    def normalize_item(s: str) -> str:
+        s = s.strip().lower()
+        s = re.sub(r"[,\(\)]", " ", s)
+        s = re.sub(r"\bof\b", " ", s)
+        s = re.sub(r"\bsmall\b|\bmedium\b|\blarge\b|\bfresh\b|\bdried\b|\bchopped\b|\bminced\b|\bsliced\b|\bto taste\b", " ", s)
+        s = re.sub(r"\s+", " ", s).strip()
+        s = singularize_local(s)
+        if s.endswith("lemon"):
+            s = "lemon"
+        if s in synonyms:
+            s = synonyms[s]
+        return s
+    def parse_qty_token(s: str) -> float:
+        s = s.strip()
+        if re.match(r"^\d+\s+\d+/\d+$", s):
+            parts = s.split()
+            return float(parts[0]) + eval(parts[1].replace(" ", ""))
+        if re.match(r"^\d+/\d+$", s):
+            num, den = s.split("/")
+            return float(num) / float(den)
+        if re.match(r"^\d+(?:\.\d+)?$", s):
+            return float(s)
+        if s in {"a", "an"}:
+            return 1.0
+        if s == "half":
+            return 0.5
+        return float("nan")
+    def parse_qty_unit(text: str):
+        t = text.strip()
+        t = t.replace("½", "1/2").replace("¼", "1/4").replace("¾", "3/4")
+        qty = float("nan")
+        unit = None
+        rest = t
+        m = re.match(r"^(\d+(?:\s\d+/\d+|/\d+|\.\d+)?)(?:\s*(?:to|-|–)\s*\d+(?:\s\d+/\d+|/\d+|\.\d+)?)?\s*(\w+)?\s*(.*)$", t)
+        if m:
+            qty = parse_qty_token(m.group(1))
+            u = m.group(2)
+            rest = m.group(3) or ""
+            if u:
+                u_norm = unit_alias.get(u.lower())
+                if u_norm:
+                    unit = u_norm
+        item = normalize_item(rest) if rest else normalize_item(t)
+        return item, qty, unit
+    def to_base(qty: float, unit: Optional[str]):
+        if unit in vol_to_tsp:
+            return qty * vol_to_tsp[unit], "tsp"
+        if unit in mass_to_oz:
+            return qty * mass_to_oz[unit], "oz"
+        if unit in mass_to_g:
+            return qty * mass_to_g[unit], "g"
+        return qty, unit or ""
+    larder_map = {}
+    for li in larder_items:
+        name = normalize_item(li.name)
+        qty = (li.qty or 0) / 10.0
+        unit = (li.unit or "").strip().lower() if li.unit else None
+        if unit in unit_alias:
+            unit = unit_alias[unit]
+        bq, bu = to_base(qty, unit)
+        current = larder_map.get(name)
+        if current and current[1] == bu:
+            larder_map[name] = (current[0] + (bq or 0.0), bu)
+        else:
+            larder_map[name] = ((bq or 0.0), bu)
+    out = []
+    for r in db.query(models.Recipe).all():
+        missing = []
+        for ing in r.ingredients:
+            item, qty, unit = parse_qty_unit(ing.name)
+            name = item
+            if not name:
+                continue
+            if name in larder_map:
+                lq, lu = larder_map[name]
+                rq, ru = to_base(qty if qty == qty else 0, unit)
+                if (rq or 0) <= lq and (ru == lu or ru == ""):
+                    continue
+            missing.append(name)
+        out.append({
+            "recipe_id": r.id,
+            "title": r.title,
+            "missing_count": len(missing),
+            "missing": missing[:10]
+        })
+    out.sort(key=lambda x: (x["missing_count"], x["title"].lower()))
+    return {"suggestions": out}
+
+# Synonyms management
+@app.get("/synonyms", response_model=List[schemas.Synonym])
+def get_synonyms(db: Session = Depends(get_db)):
+    return db.query(models.Synonym).order_by(models.Synonym.alias.asc()).all()
+
+@app.post("/synonyms", response_model=schemas.Synonym)
+def add_synonym(s: schemas.SynonymCreate, db: Session = Depends(get_db)):
+    alias = s.alias.strip().lower()
+    canonical = s.canonical.strip().lower()
+    if not alias or not canonical:
+        raise HTTPException(status_code=400, detail="Invalid alias/canonical")
+    existing = db.query(models.Synonym).filter(models.Synonym.alias == alias).first()
+    if existing:
+        existing.canonical = canonical
+        db.commit()
+        db.refresh(existing)
+        return existing
+    sm = models.Synonym(alias=alias, canonical=canonical)
+    db.add(sm)
+    db.commit()
+    db.refresh(sm)
+    return sm
+
+@app.delete("/synonyms/{alias}")
+def remove_synonym(alias: str, db: Session = Depends(get_db)):
+    a = alias.strip().lower()
+    s = db.query(models.Synonym).filter(models.Synonym.alias == a).first()
+    if s:
+        db.delete(s)
+        db.commit()
+    return {"message": "Removed"}
+
+# Cooked meals
+from datetime import datetime, timedelta
+
+def week_bounds(dt: datetime):
+    wd = dt.weekday()  # Monday=0
+    start = datetime(dt.year, dt.month, dt.day) - timedelta(days=wd)
+    end = start + timedelta(days=7)
+    return start, end
+
+@app.post("/cooked", response_model=schemas.CookedMeal)
+def add_cooked(meal: schemas.CookedMealCreate, db: Session = Depends(get_db)):
+    r = db.query(models.Recipe).filter(models.Recipe.id == meal.recipe_id).first()
+    if not r:
+        raise HTTPException(status_code=404, detail="Recipe not found")
+    cm = models.CookedMeal(recipe_id=meal.recipe_id, cooked_at=datetime.utcnow())
+    db.add(cm)
+    db.commit()
+    db.refresh(cm)
+    return cm
+
+@app.get("/cooked/week")
+def get_cooked_week(db: Session = Depends(get_db)):
+    now = datetime.utcnow()
+    start, end = week_bounds(now)
+    meals = db.query(models.CookedMeal).filter(models.CookedMeal.cooked_at >= start, models.CookedMeal.cooked_at < end).all()
+    out = []
+    for m in meals:
+        r = db.query(models.Recipe).filter(models.Recipe.id == m.recipe_id).first()
+        out.append({"id": m.id, "recipe_id": m.recipe_id, "title": r.title if r else "(deleted)", "cooked_at": m.cooked_at.isoformat()})
+    return {"meals": out}
+
+@app.get("/cooked/summary")
+def get_cooked_summary(db: Session = Depends(get_db)):
+    meals = db.query(models.CookedMeal).all()
+    counts = {}
+    for m in meals:
+        r = db.query(models.Recipe).filter(models.Recipe.id == m.recipe_id).first()
+        key = r.title if r else "(deleted)"
+        counts[key] = counts.get(key, 0) + 1
+    summary = [{"title": k, "count": v} for k, v in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0].lower()))]
+    return {"summary": summary}
+
+@app.get("/cooked/counts")
+def get_cooked_counts(
+    window: Optional[str] = Query("all", description="one of: week, month, 3m, 6m, year, all"),
+    db: Session = Depends(get_db)
+):
+    now = datetime.utcnow()
+    start = None
+    w = (window or "all").lower()
+    if w in ("week", "7d"):
+        start = now - timedelta(days=7)
+    elif w in ("month", "30d"):
+        start = now - timedelta(days=30)
+    elif w in ("3m", "90d"):
+        start = now - timedelta(days=90)
+    elif w in ("6m", "180d"):
+        start = now - timedelta(days=180)
+    elif w in ("year", "365d"):
+        start = now - timedelta(days=365)
+    elif w in ("all",):
+        start = None
+    counts = {}
+    q = db.query(models.CookedMeal)
+    if start is not None:
+        q = q.filter(models.CookedMeal.cooked_at >= start)
+    for m in q.all():
+        counts[m.recipe_id] = counts.get(m.recipe_id, 0) + 1
+    out = [{"recipe_id": rid, "count": c} for rid, c in counts.items()]
+    return {"counts": out, "window": w}

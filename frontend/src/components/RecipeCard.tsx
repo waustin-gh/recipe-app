@@ -10,11 +10,14 @@ interface RecipeCardProps {
   onRemoveTag?: (recipeId: number, tagName: string) => void;
   onUpdateRecipe?: (recipeId: number, payload: RecipeUpdatePayload) => void;
   onDeleteRecipe?: (recipeId: number) => void;
+  cookedCount?: number;
+  cookedLabel?: string;
 }
 
-export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImageUrl, onAddTag, onRemoveTag, onUpdateRecipe, onDeleteRecipe }: RecipeCardProps) {
+export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImageUrl, onAddTag, onRemoveTag, onUpdateRecipe, onDeleteRecipe, cookedCount, cookedLabel }: RecipeCardProps) {
   const [newTag, setNewTag] = useState('');
   const [showTagInput, setShowTagInput] = useState(false);
+  const [tagSuggestions, setTagSuggestions] = useState<string[]>([]);
   const [isEditing, setIsEditing] = useState(false);
   const [editTitle, setEditTitle] = useState(recipe.title);
   const [editRating, setEditRating] = useState<string>(recipe.rating != null ? String(recipe.rating) : '');
@@ -43,7 +46,17 @@ export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImage
       onAddTag(recipe.id, newTag.trim());
       setNewTag('');
       setShowTagInput(false);
+      setTagSuggestions([]);
     }
+  };
+  const fetchTagSuggestions = (query: string) => {
+    fetch('http://localhost:8000/tags')
+      .then(res => res.json())
+      .then((tags: {id: number, name: string}[]) => {
+        const q = query.trim().toLowerCase();
+        const filtered = q ? tags.map(t => t.name).filter(name => name.toLowerCase().startsWith(q)) : tags.map(t => t.name);
+        setTagSuggestions(filtered.slice(0, 8));
+      });
   };
   
   const handleSave = () => {
@@ -125,6 +138,11 @@ export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImage
             {recipe.rating !== undefined && recipe.rating !== null && (
               <span className="bg-yellow-100 text-yellow-800 text-sm font-semibold px-2.5 py-0.5 rounded">
                 {recipe.rating}/10
+              </span>
+            )}
+            {typeof cookedCount === 'number' && (
+              <span className="bg-green-100 text-green-800 text-xs px-2 py-0.5 rounded" title={cookedLabel ? `Cooked ${cookedCount} ${cookedLabel}` : `Cooked ${cookedCount}`}>
+                Cooked: {cookedCount}
               </span>
             )}
           </div>
@@ -277,7 +295,7 @@ export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImage
               <input
                 type="text"
                 value={newTag}
-                onChange={(e) => setNewTag(e.target.value)}
+                onChange={(e) => { setNewTag(e.target.value); fetchTagSuggestions(e.target.value); }}
                 placeholder="Tag name"
                 className="text-xs border rounded px-2 py-1 flex-1"
                 autoFocus
@@ -291,6 +309,20 @@ export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImage
                 ✕
               </button>
             </form>
+          )}
+          {showTagInput && tagSuggestions.length > 0 && (
+            <div className="flex flex-wrap gap-1 mt-1">
+              {tagSuggestions.map(name => (
+                <button
+                  key={name}
+                  onClick={() => { setNewTag(name); }}
+                  className="text-xs px-2 py-1 rounded-full border hover:bg-gray-50"
+                  title="Use existing tag"
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
           )}
         </div>
         )}

@@ -13,6 +13,7 @@ export function RecipeList({ onAddToCart }: RecipeListProps) {
   // Filters
   const [minRating, setMinRating] = useState<number | ''>('');
   const [omniQuery, setOmniQuery] = useState('');
+  const [ingredientQuery, setIngredientQuery] = useState('');
   const [sortBy, setSortBy] = useState<string>('title');
   const [selectedTags, setSelectedTags] = useState<string[]>([]); // Included tags
   const [excludedTags, setExcludedTags] = useState<string[]>([]); // Excluded tags
@@ -21,6 +22,8 @@ export function RecipeList({ onAddToCart }: RecipeListProps) {
   const [photoFilter, setPhotoFilter] = useState<'include' | 'exclude' | 'none'>('none');
   const [urlFilter, setUrlFilter] = useState<'include' | 'exclude' | 'none'>('none');
   const [bookFilter, setBookFilter] = useState<'include' | 'exclude' | 'none'>('none');
+  const [cookWindow, setCookWindow] = useState<'all' | '7d' | '30d' | '90d' | '180d' | '365d'>('all');
+  const [cookedCounts, setCookedCounts] = useState<Record<number, number>>({});
 
   const fetchTags = () => {
     fetch('http://localhost:8000/tags')
@@ -38,6 +41,7 @@ export function RecipeList({ onAddToCart }: RecipeListProps) {
     const params = new URLSearchParams();
     if (minRating) params.append('min_rating', minRating.toString());
     if (omniQuery) params.append('q', omniQuery);
+    if (ingredientQuery) params.append('ingredient', ingredientQuery);
     if (sortBy) params.append('sort_by', sortBy);
     selectedTags.forEach(tag => params.append('tags', tag));
     excludedTags.forEach(tag => params.append('excluded_tags', tag));
@@ -56,6 +60,17 @@ export function RecipeList({ onAddToCart }: RecipeListProps) {
         console.error("Failed to fetch recipes", err);
         setLoading(false);
       });
+  };
+
+  const fetchCookedCounts = () => {
+    fetch(`http://localhost:8000/cooked/counts?window=${cookWindow}`)
+      .then(res => res.json())
+      .then((data: { counts: Array<{ recipe_id: number, count: number }> }) => {
+        const map: Record<number, number> = {};
+        data.counts.forEach(c => { map[c.recipe_id] = c.count; });
+        setCookedCounts(map);
+      })
+      .catch(err => console.error("Failed to fetch cooked counts", err));
   };
 
   const handleImageUpload = (recipeId: number, file: File) => {
@@ -192,7 +207,16 @@ export function RecipeList({ onAddToCart }: RecipeListProps) {
       fetchRecipes();
     }, 500);
     return () => clearTimeout(timer);
-  }, [omniQuery]);
+  }, [omniQuery, ingredientQuery]);
+
+  useEffect(() => {
+    fetchCookedCounts();
+  }, [cookWindow]);
+
+  useEffect(() => {
+    // refresh counts when recipe list changes (e.g., filters)
+    fetchCookedCounts();
+  }, [recipes.length]);
 
   return (
     <div>
@@ -205,6 +229,16 @@ export function RecipeList({ onAddToCart }: RecipeListProps) {
             placeholder="Search titles, tags, and ingredients"
             value={omniQuery}
             onChange={(e) => setOmniQuery(e.target.value)}
+            className="border rounded px-3 py-2 w-full md:w-64"
+          />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Ingredient</label>
+          <input
+            type="text"
+            placeholder="Ingredient name"
+            value={ingredientQuery}
+            onChange={(e) => setIngredientQuery(e.target.value)}
             className="border rounded px-3 py-2 w-full md:w-64"
           />
         </div>
@@ -235,6 +269,25 @@ export function RecipeList({ onAddToCart }: RecipeListProps) {
             <option value="title">Title (A-Z)</option>
             <option value="rating_desc">Highest Rated</option>
             <option value="rating_asc">Lowest Rated</option>
+            <option value="cooked_desc">Most Cooked (Timeframe)</option>
+            <option value="cooked_asc">Least Cooked (Timeframe)</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Cooked Timeframe</label>
+          <select
+            value={cookWindow}
+            onChange={(e) => setCookWindow(e.target.value as typeof cookWindow)}
+            className="border rounded px-3 py-2 w-48"
+            title="Change the timeframe for times-cooked counts"
+          >
+            <option value="all">All Time</option>
+            <option value="7d">Last Week</option>
+            <option value="30d">Last Month</option>
+            <option value="90d">Last 3 Months</option>
+            <option value="180d">Last 6 Months</option>
+            <option value="365d">Last Year</option>
           </select>
         </div>
 
@@ -366,19 +419,43 @@ export function RecipeList({ onAddToCart }: RecipeListProps) {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-          {recipes.map(recipe => (
-            <RecipeCard 
-              key={recipe.id} 
-              recipe={recipe} 
-              onAddToCart={onAddToCart} 
-              onImageUpload={handleImageUpload}
-              onDownloadImageUrl={handleDownloadImageUrl}
-              onAddTag={handleAddTag}
-              onRemoveTag={handleRemoveTag}
-              onUpdateRecipe={handleUpdateRecipe}
-              onDeleteRecipe={handleDeleteRecipe}
-            />
-          ))}
+          {(() => {
+            const displayed = sortBy?.startsWith('cooked_')
+              ? [...recipes].sort((a, b) => {
+                  const ca = cookedCounts[a.id] || 0;
+                  const cb = cookedCounts[b.id] || 0;
+                  if (sortBy === 'cooked_desc') {
+                    const diff = cb - ca;
+                    return diff !== 0 ? diff : a.title.localeCompare(b.title);
+                  } else {
+                    const diff = ca - cb;
+                    return diff !== 0 ? diff : a.title.localeCompare(b.title);
+                  }
+                })
+              : recipes;
+            return displayed.map(recipe => (
+              <RecipeCard 
+                key={recipe.id} 
+                recipe={recipe} 
+                onAddToCart={onAddToCart} 
+                onImageUpload={handleImageUpload}
+                onDownloadImageUrl={handleDownloadImageUrl}
+                onAddTag={handleAddTag}
+                onRemoveTag={handleRemoveTag}
+                onUpdateRecipe={handleUpdateRecipe}
+                onDeleteRecipe={handleDeleteRecipe}
+                cookedCount={cookedCounts[recipe.id] || 0}
+                cookedLabel={
+                  cookWindow === 'all' ? 'all time' :
+                  cookWindow === '7d' ? 'last week' :
+                  cookWindow === '30d' ? 'last month' :
+                  cookWindow === '90d' ? 'last 3 months' :
+                  cookWindow === '180d' ? 'last 6 months' :
+                  'last year'
+                }
+              />
+            ));
+          })()}
         </div>
       )}
     </div>

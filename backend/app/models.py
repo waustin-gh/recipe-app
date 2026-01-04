@@ -20,6 +20,7 @@ class Recipe(Base):
     ingredients = relationship("Ingredient", back_populates="recipe", cascade="all, delete-orphan")
     cart_items = relationship("CartItem", back_populates="recipe", cascade="all, delete-orphan")
     tags = relationship("Tag", secondary="recipe_tags", back_populates="recipes")
+    cooked_meals = relationship("CookedMeal", back_populates="recipe", cascade="all, delete-orphan")
 
 class Tag(Base):
     __tablename__ = "tags"
@@ -53,3 +54,27 @@ class CartItem(Base):
     scale = Column(Integer, default=10)
     
     recipe = relationship("Recipe", back_populates="cart_items")
+
+class LarderItem(Base):
+    __tablename__ = "larder_items"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, unique=True, index=True)
+    qty = Column(Integer, default=0)  # store tenths for decimals similar to CartItem
+    unit = Column(String, nullable=True)
+
+class Synonym(Base):
+    __tablename__ = "synonyms"
+    id = Column(Integer, primary_key=True, index=True)
+    alias = Column(String, unique=True, index=True)
+    canonical = Column(String, index=True)
+
+from sqlalchemy import DateTime
+from datetime import datetime
+
+class CookedMeal(Base):
+    __tablename__ = "cooked_meals"
+    id = Column(Integer, primary_key=True, index=True)
+    recipe_id = Column(Integer, ForeignKey("recipes.id"))
+    cooked_at = Column(DateTime, default=datetime.utcnow)
+    recipe = relationship("Recipe", back_populates="cooked_meals")

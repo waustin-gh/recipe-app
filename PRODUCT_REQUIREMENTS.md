@@ -31,6 +31,15 @@ I have several phases of this project, but to start, I'd like to be able to
 
 * Allow scaling in cart for each recipe to increase amounts. Like 2x, 3x, 4x, etc. Ideally an arbitrary float value (single decimal point allowed in entry)
 
+### Phase 1 additions
+
+- Omni search across titles, tags, ingredients, source book/page, source URL, and notes
+- Notes field on recipes; notes included in omni search
+- Implicit filters: Not Rated, Has Photo, Has URL, Has Book Info (each supports include/exclude/none)
+- Tag filters only show tags that are present in at least one recipe
+- Cart scaling UX: free-text numeric input with auto-round to one decimal, clamped between 0.1 and 10.0
+- Shopping list units: convert tsp/tbsp/cup, oz/lb, g/kg to user-friendly units with one-decimal rounding (integers shown without decimal)
+
 ## Phase 2 and beyond
 
 12. Add new recipes from a website automatically, including the picture (v1+)

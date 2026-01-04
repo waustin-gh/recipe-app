@@ -73,3 +73,39 @@ class CartItem(CartItemBase):
 
     class Config:
         from_attributes = True
+
+class LarderItem(BaseModel):
+    id: int
+    name: str
+    qty: Optional[float] = None
+    unit: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+class LarderItemCreate(BaseModel):
+    name: str
+    qty: Optional[float] = None
+    unit: Optional[str] = None
+
+class Synonym(BaseModel):
+    id: int
+    alias: str
+    canonical: str
+
+    class Config:
+        from_attributes = True
+
+class SynonymCreate(BaseModel):
+    alias: str
+    canonical: str
+
+class CookedMeal(BaseModel):
+    id: int
+    recipe_id: int
+    cooked_at: Optional[str] = None
+    class Config:
+        from_attributes = True
+
+class CookedMealCreate(BaseModel):
+    recipe_id: int

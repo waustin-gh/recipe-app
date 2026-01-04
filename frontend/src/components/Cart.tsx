@@ -33,6 +33,19 @@ export function Cart({ onUpdate }: CartProps) {
         onUpdate();
       });
   };
+  const markCooked = (recipeId: number) => {
+    fetch('http://localhost:8000/cooked', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recipe_id: recipeId })
+    }).then(res => {
+      if (res.ok) {
+        alert('Marked as cooked this week');
+      } else {
+        res.text().then(t => alert('Failed to mark cooked: ' + t));
+      }
+    });
+  };
 
   const updateScale = (itemId: number, scale: number) => {
     const clamped = Math.max(0.1, Math.min(10, Math.round(scale * 10) / 10));
@@ -162,6 +175,13 @@ export function Cart({ onUpdate }: CartProps) {
                       )}
                       <span className="text-xs text-gray-500">×</span>
                     </div>
+                    <button
+                      onClick={() => markCooked(item.recipe_id)}
+                      className="text-green-600 hover:text-green-800 px-3 py-1 border border-green-200 rounded hover:bg-green-50"
+                      title="Mark as cooked this week"
+                    >
+                      Cooked
+                    </button>
                     <button 
                       onClick={() => removeFromCart(item.id)}
                       className="text-red-500 hover:text-red-700 px-3 py-1 border border-red-200 rounded hover:bg-red-50"

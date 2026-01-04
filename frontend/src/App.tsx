@@ -2,9 +2,12 @@ import { useState, useEffect } from 'react';
 import { RecipeList } from './components/RecipeList';
 import { Cart } from './components/Cart';
 import { AddRecipe } from './components/AddRecipe';
+import { Larder } from './components/Larder';
+import { Synonyms } from './components/Synonyms';
+import { Cooked } from './components/Cooked';
 
 function App() {
-  const [activeTab, setActiveTab] = useState<'browse' | 'cart' | 'add'>('browse');
+  const [activeTab, setActiveTab] = useState<'browse' | 'cart' | 'add' | 'larder' | 'synonyms' | 'cooked'>('browse');
   const [cartCount, setCartCount] = useState(0);
 
   const fetchCartCount = () => {
@@ -69,6 +72,30 @@ function App() {
                   </span>
                 )}
               </button>
+              <button
+                onClick={() => setActiveTab('larder')}
+                className={`px-3 py-2 rounded-md text-sm font-medium ${
+                  activeTab === 'larder' ? 'bg-gray-900 text-white' : 'text-gray-700 hover:bg-gray-100'
+                }`}
+              >
+                Larder
+              </button>
+              <button
+                onClick={() => setActiveTab('synonyms')}
+                className={`px-3 py-2 rounded-md text-sm font-medium ${
+                  activeTab === 'synonyms' ? 'bg-gray-900 text-white' : 'text-gray-700 hover:bg-gray-100'
+                }`}
+              >
+                Synonyms
+              </button>
+              <button
+                onClick={() => setActiveTab('cooked')}
+                className={`px-3 py-2 rounded-md text-sm font-medium ${
+                  activeTab === 'cooked' ? 'bg-gray-900 text-white' : 'text-gray-700 hover:bg-gray-100'
+                }`}
+              >
+                Cooked
+              </button>
             </div>
           </div>
         </div>
@@ -84,6 +111,25 @@ function App() {
         )}
         {activeTab === 'add' && (
           <AddRecipe onAdded={() => setActiveTab('browse')} />
+        )}
+        {activeTab === 'larder' && (
+          <Larder onAddToCart={(id) => {
+            fetch('http://localhost:8000/cart', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ recipe_id: id })
+            }).then(res => {
+              if (res.ok) {
+                fetchCartCount();
+              }
+            });
+          }} />
+        )}
+        {activeTab === 'synonyms' && (
+          <Synonyms />
+        )}
+        {activeTab === 'cooked' && (
+          <Cooked />
         )}
       </main>
     </div>

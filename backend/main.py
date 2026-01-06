@@ -79,6 +79,27 @@ def ensure_larder_columns():
             pass
 
 ensure_larder_columns()
+def ensure_default_larder_items():
+    try:
+        db = database.SessionLocal()
+        defaults = ["salt", "pepper", "evoo", "oil"]
+        for name in defaults:
+            n = (name or "").strip().lower()
+            if not n:
+                continue
+            existing = db.query(models.LarderItem).filter(models.LarderItem.name == n).first()
+            if not existing:
+                li = models.LarderItem(name=n)
+                db.add(li)
+        db.commit()
+    except Exception as e:
+        print("Failed to ensure default larder items:", e)
+    finally:
+        try:
+            db.close()
+        except:
+            pass
+ensure_default_larder_items()
 # Mount static files
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
@@ -738,6 +759,12 @@ def suggested_recipes(db: Session = Depends(get_db)):
             s = "lemon"
         if s in synonyms:
             s = synonyms[s]
+        if "olive oil" in s or "evoo" in s:
+            s = "olive oil"
+        elif "pepper" in s:
+            s = "pepper"
+        elif "salt" in s:
+            s = "salt"
         return s
     def parse_qty_token(s: str) -> float:
         s = s.strip()
@@ -771,48 +798,32 @@ def suggested_recipes(db: Session = Depends(get_db)):
                     unit = u_norm
         item = normalize_item(rest) if rest else normalize_item(t)
         return item, qty, unit
-    def to_base(qty: float, unit: Optional[str]):
-        if unit in vol_to_tsp:
-            return qty * vol_to_tsp[unit], "tsp"
-        if unit in mass_to_oz:
-            return qty * mass_to_oz[unit], "oz"
-        if unit in mass_to_g:
-            return qty * mass_to_g[unit], "g"
-        return qty, unit or ""
-    larder_map = {}
+    larder_set = set()
     for li in larder_items:
         name = normalize_item(li.name)
-        qty = (li.qty or 0) / 10.0
-        unit = (li.unit or "").strip().lower() if li.unit else None
-        if unit in unit_alias:
-            unit = unit_alias[unit]
-        bq, bu = to_base(qty, unit)
-        current = larder_map.get(name)
-        if current and current[1] == bu:
-            larder_map[name] = (current[0] + (bq or 0.0), bu)
-        else:
-            larder_map[name] = ((bq or 0.0), bu)
+        if name:
+            larder_set.add(name)
+    staples = {"salt", "pepper", "olive oil", "oil", "evoo"}
     out = []
     for r in db.query(models.Recipe).all():
-        missing = []
+        recipe_items = set()
         for ing in r.ingredients:
             item, qty, unit = parse_qty_unit(ing.name)
             name = item
             if not name:
                 continue
-            if name in larder_map:
-                lq, lu = larder_map[name]
-                rq, ru = to_base(qty if qty == qty else 0, unit)
-                if (rq or 0) <= lq and (ru == lu or ru == ""):
-                    continue
-            missing.append(name)
+            recipe_items.add(name)
+        larder_non_implicit = set([n for n in larder_set if n not in staples])
+        num_common = len(recipe_items & larder_non_implicit)
+        missing_set = recipe_items - larder_non_implicit
         out.append({
             "recipe_id": r.id,
             "title": r.title,
-            "missing_count": len(missing),
-            "missing": missing[:10]
+            "missing_count": len(missing_set),
+            "missing": list(missing_set)[:10],
+            "common_count": num_common
         })
-    out.sort(key=lambda x: (x["missing_count"], x["title"].lower()))
+    out.sort(key=lambda x: (-x["common_count"], x["missing_count"]))
     return {"suggestions": out}
 
 # Synonyms management

@@ -12,9 +12,12 @@ interface RecipeCardProps {
   onDeleteRecipe?: (recipeId: number) => void;
   cookedCount?: number;
   cookedLabel?: string;
+  variant?: 'default' | 'larder';
+  missingCount?: number;
+  missing?: string[];
 }
 
-export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImageUrl, onAddTag, onRemoveTag, onUpdateRecipe, onDeleteRecipe, cookedCount, cookedLabel }: RecipeCardProps) {
+export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImageUrl, onAddTag, onRemoveTag, onUpdateRecipe, onDeleteRecipe, cookedCount, cookedLabel, variant = 'default', missingCount, missing }: RecipeCardProps) {
   const [newTag, setNewTag] = useState('');
   const [showTagInput, setShowTagInput] = useState(false);
   const [tagSuggestions, setTagSuggestions] = useState<string[]>([]);
@@ -31,6 +34,7 @@ export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImage
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [bookSuggestions, setBookSuggestions] = useState<string[]>([]);
+  const [showMissing, setShowMissing] = useState(false);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0] && onImageUpload) {
@@ -134,8 +138,8 @@ export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImage
   return (
     <div className="border border-gray-200 rounded-lg shadow-sm hover:shadow-md transition-shadow p-4 bg-white flex flex-col justify-between">
       <div>
-        <div className="flex justify-between items-start mb-2">
-          <h3 className="text-xl font-bold text-gray-800 flex-1 pr-2">
+        <div className={`flex ${variant === 'larder' ? 'items-center' : 'justify-between items-start'} mb-2`}>
+          <h3 className={`${variant === 'larder' ? 'text-lg' : 'text-xl'} font-bold text-gray-800 flex-1 pr-2`}>
             {recipe.source_url ? (
               <a href={recipe.source_url} target="_blank" rel="noopener noreferrer" className="hover:text-blue-600 hover:underline">
                 {recipe.title}
@@ -155,10 +159,28 @@ export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImage
                 Cooked: {cookedCount}
               </span>
             )}
+            {variant === 'larder' && typeof missingCount === 'number' && (
+              <button
+                onClick={() => setShowMissing(v => !v)}
+                className="text-xs px-2 py-1 rounded border bg-white hover:bg-gray-50"
+                title="Show missing ingredients"
+              >
+                Missing: {missingCount}{showMissing ? ' ▲' : ' ▼'}
+              </button>
+            )}
+            {variant === 'larder' && (
+              <button
+                onClick={() => onAddToCart(recipe.id)}
+                className="text-xs px-2 py-1 rounded bg-blue-600 text-white hover:bg-blue-700"
+                title="Add to cart"
+              >
+                Add
+              </button>
+            )}
           </div>
         </div>
         
-        {!isEditing && (
+        {!isEditing && variant !== 'larder' && (
           <div className="flex justify-end mb-2 items-center gap-2">
             <button
               onClick={() => setIsEditing(true)}
@@ -180,7 +202,7 @@ export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImage
           </div>
         )}
 
-        {!isEditing && (recipe.source_book || recipe.source_page) && (
+        {!isEditing && variant !== 'larder' && (recipe.source_book || recipe.source_page) && (
           <div className="text-sm text-gray-500 mb-2 italic">
             {recipe.source_book && <span>{recipe.source_book}</span>}
             {recipe.source_book && recipe.source_page && <span>, </span>}
@@ -192,7 +214,7 @@ export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImage
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
-          className={`w-full h-48 rounded-md mb-4 relative overflow-hidden ${
+          className={`w-full ${variant === 'larder' ? 'h-24' : 'h-48'} rounded-md mb-4 relative overflow-hidden ${
             isDragging ? 'ring-2 ring-blue-400 border-blue-300' : ''
           }`}
         >
@@ -203,7 +225,7 @@ export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImage
                 alt={recipe.title} 
                 className="w-full h-full object-cover"
               />
-              {isEditing && (
+              {isEditing && variant !== 'larder' && (
                 <div className="absolute top-2 right-2 flex gap-2">
                   {onUpdateRecipe && (
                     <button
@@ -236,7 +258,7 @@ export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImage
             </>
           ) : (
             <div className="w-full h-full bg-gray-100 flex items-center justify-center text-gray-400">
-              {!isEditing ? (
+              {!isEditing || variant === 'larder' ? (
                 <span>No Image</span>
               ) : (
                 <div className="flex flex-col items-center gap-2">
@@ -269,7 +291,7 @@ export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImage
           )}
         </div>
 
-        {!isEditing && (
+        {!isEditing && variant !== 'larder' && (
         <div className="mb-4">
           {recipe.notes && (
             <div className="text-gray-600 text-sm mb-2">
@@ -339,15 +361,30 @@ export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImage
 
         {!isEditing ? (
           <div className="text-gray-600 text-sm mb-4">
-            <p className="font-semibold mb-1">Ingredients:</p>
-            <ul className="list-disc list-inside">
-              {recipe.ingredients.slice(0, 4).map((ing, idx) => (
-                <li key={idx} className="truncate">{ing.name}</li>
-              ))}
-              {recipe.ingredients.length > 4 && (
-                <li className="text-gray-400 italic">+{recipe.ingredients.length - 4} more</li>
-              )}
-            </ul>
+            {variant !== 'larder' ? (
+              <>
+                <p className="font-semibold mb-1">Ingredients:</p>
+                <ul className="list-disc list-inside">
+                  {recipe.ingredients.slice(0, 4).map((ing, idx) => (
+                    <li key={idx} className="truncate">{ing.name}</li>
+                  ))}
+                  {recipe.ingredients.length > 4 && (
+                    <li className="text-gray-400 italic">+{recipe.ingredients.length - 4} more</li>
+                  )}
+                </ul>
+              </>
+            ) : (
+              showMissing && missing && missing.length > 0 && (
+                <div>
+                  <p className="font-semibold mb-1">Missing ingredients:</p>
+                  <ul className="list-disc list-inside">
+                    {missing.map((m, idx) => (
+                      <li key={idx} className="truncate">{m}</li>
+                    ))}
+                  </ul>
+                </div>
+              )
+            )}
           </div>
         ) : (
           <div className="space-y-3 mb-4">
@@ -452,7 +489,7 @@ export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImage
         )}
       </div>
 
-      {!isEditing && (
+      {!isEditing && variant !== 'larder' && (
         <button
           onClick={() => onAddToCart(recipe.id)}
           className="w-full mt-4 bg-blue-600 text-white py-2 px-4 rounded hover:bg-blue-700 transition-colors flex items-center justify-center gap-2"

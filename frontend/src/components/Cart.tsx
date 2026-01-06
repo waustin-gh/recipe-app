@@ -12,6 +12,7 @@ export function Cart({ onUpdate }: CartProps) {
   const [loading, setLoading] = useState(true);
   const [scaleInputs, setScaleInputs] = useState<Record<number, string>>({});
   const [scaleErrors, setScaleErrors] = useState<Record<number, string>>({});
+  const [removingIds, setRemovingIds] = useState<Record<number, boolean>>({});
 
   const fetchCart = () => {
     setLoading(true);
@@ -33,16 +34,32 @@ export function Cart({ onUpdate }: CartProps) {
         onUpdate();
       });
   };
-  const markCooked = (recipeId: number) => {
+  const markCooked = (itemId: number, recipeId: number) => {
+    setRemovingIds(prev => ({ ...prev, [itemId]: true }));
     fetch('http://localhost:8000/cooked', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ recipe_id: recipeId })
     }).then(res => {
       if (res.ok) {
-        alert('Marked as cooked this week');
+        setTimeout(() => {
+          // Optimistically remove locally for snappy UX
+          setItems(prev => prev.filter(ci => ci.id !== itemId));
+          // Remove from server cart
+          removeFromCart(itemId);
+          setRemovingIds(prev => {
+            const { [itemId]: _, ...rest } = prev;
+            return rest;
+          });
+        }, 250);
       } else {
-        res.text().then(t => alert('Failed to mark cooked: ' + t));
+        res.text().then(t => {
+          setRemovingIds(prev => {
+            const { [itemId]: _, ...rest } = prev;
+            return rest;
+          });
+          alert('Failed to mark cooked: ' + t);
+        });
       }
     });
   };
@@ -139,7 +156,10 @@ export function Cart({ onUpdate }: CartProps) {
           ) : (
             <div className="space-y-4">
               {items.map(item => (
-                <div key={item.id} className="flex justify-between items-center border-b pb-4">
+                <div
+                  key={item.id}
+                  className={`flex justify-between items-center border-b pb-4 transition-all duration-300 ${removingIds[item.id] ? 'opacity-0 translate-x-2' : ''}`}
+                >
                   <div>
                     <h3 className="font-semibold text-lg">{item.recipe.title}</h3>
                     {(item.recipe.source_book || item.recipe.source_page) && (
@@ -176,7 +196,7 @@ export function Cart({ onUpdate }: CartProps) {
                       <span className="text-xs text-gray-500">×</span>
                     </div>
                     <button
-                      onClick={() => markCooked(item.recipe_id)}
+                      onClick={() => markCooked(item.id, item.recipe_id)}
                       className="text-green-600 hover:text-green-800 px-3 py-1 border border-green-200 rounded hover:bg-green-50"
                       title="Mark as cooked this week"
                     >

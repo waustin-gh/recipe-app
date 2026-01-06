@@ -85,6 +85,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 origins = [
     "http://localhost:5173",
     "http://localhost:3000",
+    "http://localhost:5174",
 ]
 
 app.add_middleware(
@@ -292,7 +293,7 @@ def add_tag_to_recipe(recipe_id: int, tag: schemas.TagCreate, db: Session = Depe
         recipe.tags.append(db_tag)
         db.commit()
         
-    return {"message": "Tag added", "tag": db_tag}
+    return {"message": "Tag added", "tag": {"id": db_tag.id, "name": db_tag.name}}
 
 @app.delete("/recipes/{recipe_id}/tags/{tag_name}")
 def remove_tag_from_recipe(recipe_id: int, tag_name: str, db: Session = Depends(get_db)):
@@ -874,7 +875,15 @@ def get_cooked_week(db: Session = Depends(get_db)):
     out = []
     for m in meals:
         r = db.query(models.Recipe).filter(models.Recipe.id == m.recipe_id).first()
-        out.append({"id": m.id, "recipe_id": m.recipe_id, "title": r.title if r else "(deleted)", "cooked_at": m.cooked_at.isoformat()})
+        out.append({
+            "id": m.id,
+            "recipe_id": m.recipe_id,
+            "title": r.title if r else "(deleted)",
+            "cooked_at": m.cooked_at.isoformat(),
+            "source_url": r.source_url if r else None,
+            "source_book": r.source_book if r else None,
+            "source_page": r.source_page if r else None
+        })
     return {"meals": out}
 
 @app.get("/cooked/summary")
@@ -882,11 +891,20 @@ def get_cooked_summary(db: Session = Depends(get_db)):
     meals = db.query(models.CookedMeal).all()
     counts = {}
     for m in meals:
-        r = db.query(models.Recipe).filter(models.Recipe.id == m.recipe_id).first()
-        key = r.title if r else "(deleted)"
-        counts[key] = counts.get(key, 0) + 1
-    summary = [{"title": k, "count": v} for k, v in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0].lower()))]
-    return {"summary": summary}
+        counts[m.recipe_id] = counts.get(m.recipe_id, 0) + 1
+    out = []
+    for rid, c in counts.items():
+        r = db.query(models.Recipe).filter(models.Recipe.id == rid).first()
+        out.append({
+            "recipe_id": rid,
+            "title": r.title if r else "(deleted)",
+            "count": c,
+            "source_url": r.source_url if r else None,
+            "source_book": r.source_book if r else None,
+            "source_page": r.source_page if r else None
+        })
+    out.sort(key=lambda x: (-x["count"], x["title"].lower()))
+    return {"summary": out}
 
 @app.get("/cooked/counts")
 def get_cooked_counts(
@@ -916,3 +934,71 @@ def get_cooked_counts(
         counts[m.recipe_id] = counts.get(m.recipe_id, 0) + 1
     out = [{"recipe_id": rid, "count": c} for rid, c in counts.items()]
     return {"counts": out, "window": w}
+
+@app.get("/recipes/duplicates")
+def find_duplicate_recipes(
+    min_title: float = Query(0.85, ge=0.0, le=1.0),
+    min_ingredients: float = Query(0.6, ge=0.0, le=1.0),
+    limit_pairs: int = Query(200, ge=1, le=5000),
+    db: Session = Depends(get_db)
+):
+    recipes = db.query(models.Recipe).all()
+    def normalize_text(s: str):
+        s = (s or "").lower()
+        s = re.sub(r"[^a-z0-9\s]", " ", s)
+        s = re.sub(r"\s+", " ", s).strip()
+        return s
+    def tokens(s: str):
+        return set([t for t in normalize_text(s).split(" ") if t])
+    def jaccard(a: set, b: set):
+        if not a and not b:
+            return 1.0
+        inter = len(a & b)
+        union = len(a | b)
+        return inter / union if union else 0.0
+    def ing_tokens(recipe: models.Recipe):
+        out = set()
+        for ing in recipe.ingredients:
+            n = normalize_text(ing.name)
+            n = re.sub(r"\b\d+(\.\d+)?\b", " ", n)
+            n = re.sub(r"\b(tsp|tsps|teaspoon|teaspoons|tbsp|tbsps|tablespoon|tablespoons|cup|cups|oz|ounce|ounces|lb|lbs|pound|pounds|g|gram|grams|kg|kilogram|kilograms|clove|cloves|can|cans|inch|inches)\b", " ", n)
+            n = re.sub(r"\s+", " ", n).strip()
+            for t in n.split(" "):
+                if t:
+                    out.add(t)
+        return out
+    pairs = []
+    for i in range(len(recipes)):
+        ri = recipes[i]
+        ti = tokens(ri.title or "")
+        ii = ing_tokens(ri)
+        for j in range(i + 1, len(recipes)):
+            rj = recipes[j]
+            tj = tokens(rj.title or "")
+            ij = ing_tokens(rj)
+            ts = jaccard(ti, tj)
+            iscore = jaccard(ii, ij)
+            if ts >= min_title or iscore >= min_ingredients:
+                shared_ing = list((ii & ij))[:10]
+                pairs.append({
+                    "a_id": ri.id,
+                    "b_id": rj.id,
+                    "a_title": ri.title,
+                    "b_title": rj.title,
+                    "title_score": round(ts, 3),
+                    "ingredient_score": round(iscore, 3),
+                    "shared": shared_ing
+                })
+                if len(pairs) >= limit_pairs:
+                    break
+        if len(pairs) >= limit_pairs:
+            break
+    pairs.sort(key=lambda p: (-max(p["title_score"], p["ingredient_score"]), p["a_title"].lower(), p["b_title"].lower()))
+    return {"pairs": pairs}
+
+@app.get("/books")
+def list_books(db: Session = Depends(get_db)):
+    rows = db.query(models.Recipe.source_book).filter(models.Recipe.source_book.isnot(None)).all()
+    # rows is list of tuples (source_book,)
+    books = sorted({(r[0] or "").strip() for r in rows if (r[0] or "").strip()})
+    return {"books": books}

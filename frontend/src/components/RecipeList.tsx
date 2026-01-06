@@ -337,7 +337,7 @@ export function RecipeList({ onAddToCart }: RecipeListProps) {
                   ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
                   : unratedFilter === 'exclude'
                     ? 'bg-red-100 text-red-800 border-red-200 hover:bg-red-200 line-through'
-                    : 'bg-gray-50 text-gray-700 border-gray-300 hover:bg-gray-100'
+                    : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
               }`}
               title={
                 unratedFilter === 'include' ? 'Included' :
@@ -356,7 +356,7 @@ export function RecipeList({ onAddToCart }: RecipeListProps) {
                   ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
                   : photoFilter === 'exclude'
                     ? 'bg-red-100 text-red-800 border-red-200 hover:bg-red-200 line-through'
-                    : 'bg-gray-50 text-gray-700 border-gray-300 hover:bg-gray-100'
+                    : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
               }`}
               title={
                 photoFilter === 'include' ? 'Included' :
@@ -375,7 +375,7 @@ export function RecipeList({ onAddToCart }: RecipeListProps) {
                   ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
                   : urlFilter === 'exclude'
                     ? 'bg-red-100 text-red-800 border-red-200 hover:bg-red-200 line-through'
-                    : 'bg-gray-50 text-gray-700 border-gray-300 hover:bg-gray-100'
+                    : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
               }`}
               title={
                 urlFilter === 'include' ? 'Included' :
@@ -394,7 +394,7 @@ export function RecipeList({ onAddToCart }: RecipeListProps) {
                   ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
                   : bookFilter === 'exclude'
                     ? 'bg-red-100 text-red-800 border-red-200 hover:bg-red-200 line-through'
-                    : 'bg-gray-50 text-gray-700 border-gray-300 hover:bg-gray-100'
+                    : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
               }`}
               title={
                 bookFilter === 'include' ? 'Included' :

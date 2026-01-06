@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 interface AddRecipeProps {
   onAdded: () => void;
@@ -16,6 +16,15 @@ export function AddRecipe({ onAdded }: AddRecipeProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [books, setBooks] = useState<string[]>([]);
+  const [bookSuggestions, setBookSuggestions] = useState<string[]>([]);
+
+  useEffect(() => {
+    fetch('http://localhost:8000/books')
+      .then(res => res.json())
+      .then((data: { books: string[] }) => setBooks(data.books || []))
+      .catch(() => {});
+  }, []);
 
   const handleSubmit = () => {
     setError('');
@@ -181,10 +190,30 @@ export function AddRecipe({ onAdded }: AddRecipeProps) {
             <label className="block text-sm font-medium text-gray-700 mb-1">Book</label>
             <input
               value={sourceBook}
-              onChange={(e) => setSourceBook(e.target.value)}
+              onChange={(e) => {
+                const v = e.target.value;
+                setSourceBook(v);
+                const q = v.trim().toLowerCase();
+                const filtered = q ? books.filter(b => b.toLowerCase().startsWith(q)) : books;
+                setBookSuggestions(filtered.slice(0, 8));
+              }}
               className="w-full border rounded px-3 py-2"
               placeholder="Book name"
             />
+            {bookSuggestions.length > 0 && (
+              <div className="flex flex-wrap gap-1 mt-1">
+                {bookSuggestions.map(name => (
+                  <button
+                    key={name}
+                    onClick={() => setSourceBook(name)}
+                    className="text-xs px-2 py-1 rounded-full border hover:bg-gray-50"
+                    title="Use existing book"
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Page</label>

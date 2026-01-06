@@ -47,3 +47,13 @@ export interface CartItem {
   scale?: number;
   recipe: Recipe;
 }
+
+export interface DuplicatePair {
+  a_id: number;
+  b_id: number;
+  a_title: string;
+  b_title: string;
+  title_score: number;
+  ingredient_score: number;
+  shared: string[];
+}

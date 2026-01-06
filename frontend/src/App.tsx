@@ -5,9 +5,10 @@ import { AddRecipe } from './components/AddRecipe';
 import { Larder } from './components/Larder';
 import { Synonyms } from './components/Synonyms';
 import { Cooked } from './components/Cooked';
+import { Duplicates } from './components/Duplicates';
 
 function App() {
-  const [activeTab, setActiveTab] = useState<'browse' | 'cart' | 'add' | 'larder' | 'synonyms' | 'cooked'>('browse');
+  const [activeTab, setActiveTab] = useState<'browse' | 'cart' | 'add' | 'larder' | 'synonyms' | 'cooked' | 'duplicates'>('browse');
   const [cartCount, setCartCount] = useState(0);
 
   const fetchCartCount = () => {
@@ -96,6 +97,14 @@ function App() {
               >
                 Cooked
               </button>
+              <button
+                onClick={() => setActiveTab('duplicates')}
+                className={`px-3 py-2 rounded-md text-sm font-medium ${
+                  activeTab === 'duplicates' ? 'bg-gray-900 text-white' : 'text-gray-700 hover:bg-gray-100'
+                }`}
+              >
+                Duplicates
+              </button>
             </div>
           </div>
         </div>
@@ -130,6 +139,9 @@ function App() {
         )}
         {activeTab === 'cooked' && (
           <Cooked />
+        )}
+        {activeTab === 'duplicates' && (
+          <Duplicates />
         )}
       </main>
     </div>

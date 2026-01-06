@@ -30,6 +30,7 @@ export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImage
   );
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [bookSuggestions, setBookSuggestions] = useState<string[]>([]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0] && onImageUpload) {
@@ -56,6 +57,15 @@ export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImage
         const q = query.trim().toLowerCase();
         const filtered = q ? tags.map(t => t.name).filter(name => name.toLowerCase().startsWith(q)) : tags.map(t => t.name);
         setTagSuggestions(filtered.slice(0, 8));
+      });
+  };
+  const fetchBookSuggestions = (query: string) => {
+    fetch('http://localhost:8000/books')
+      .then(res => res.json())
+      .then((data: { books: string[] }) => {
+        const q = query.trim().toLowerCase();
+        const filtered = q ? data.books.filter(name => name.toLowerCase().startsWith(q)) : data.books;
+        setBookSuggestions(filtered.slice(0, 8));
       });
   };
   
@@ -376,7 +386,7 @@ export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImage
                 <label className="block text-sm text-gray-700 mb-1">Book</label>
                 <input
                   value={editSourceBook}
-                  onChange={(e) => setEditSourceBook(e.target.value)}
+                  onChange={(e) => { setEditSourceBook(e.target.value); fetchBookSuggestions(e.target.value); }}
                   className="border rounded px-3 py-2 w-full"
                   placeholder="Book name"
                 />
@@ -391,6 +401,22 @@ export function RecipeCard({ recipe, onAddToCart, onImageUpload, onDownloadImage
                 />
               </div>
             </div>
+            {bookSuggestions.length > 0 && (
+              <div className="mt-1">
+                <div className="flex flex-wrap gap-1">
+                  {bookSuggestions.map(name => (
+                    <button
+                      key={name}
+                      onClick={() => setEditSourceBook(name)}
+                      className="text-xs px-2 py-1 rounded-full border hover:bg-gray-50"
+                      title="Use existing book"
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div>
               <label className="block text-sm text-gray-700 mb-1">Notes</label>
               <textarea

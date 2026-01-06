@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 
 export function Cooked() {
-  const [weekMeals, setWeekMeals] = useState<Array<{ id: number, recipe_id: number, title: string, cooked_at: string }>>([]);
-  const [summary, setSummary] = useState<Array<{ title: string, count: number }>>([]);
+  const [weekMeals, setWeekMeals] = useState<Array<{ id: number, recipe_id: number, title: string, cooked_at: string, source_url?: string | null, source_book?: string | null, source_page?: string | null }>>([]);
+  const [summary, setSummary] = useState<Array<{ recipe_id: number, title: string, count: number, source_url?: string | null, source_book?: string | null, source_page?: string | null }>>([]);
   const loadWeek = () => {
     fetch('http://localhost:8000/cooked/week')
       .then(res => res.json())
@@ -29,7 +29,22 @@ export function Cooked() {
         ) : (
           <ul className="list-disc list-inside mt-2">
             {weekMeals.map(m => (
-              <li key={m.id}>{m.title}</li>
+              <li key={m.id}>
+                {m.source_url ? (
+                  <a href={m.source_url} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline">
+                    {m.title}
+                  </a>
+                ) : (
+                  <span>{m.title}</span>
+                )}
+                {(m.source_book || m.source_page) && (
+                  <span className="ml-2 text-sm text-gray-500 italic">
+                    {m.source_book && <span>{m.source_book}</span>}
+                    {m.source_book && m.source_page && <span>, </span>}
+                    {m.source_page && <span>Page {m.source_page}</span>}
+                  </span>
+                )}
+              </li>
             ))}
           </ul>
         )}
@@ -44,8 +59,23 @@ export function Cooked() {
         ) : (
           <div className="mt-2">
             {summary.map(s => (
-              <div key={s.title} className="flex justify-between border-b py-1">
-                <span>{s.title}</span>
+              <div key={s.recipe_id} className="flex justify-between border-b py-1">
+                <div>
+                  {s.source_url ? (
+                    <a href={s.source_url} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline">
+                      {s.title}
+                    </a>
+                  ) : (
+                    <span>{s.title}</span>
+                  )}
+                  {(s.source_book || s.source_page) && (
+                    <span className="ml-2 text-sm text-gray-500 italic">
+                      {s.source_book && <span>{s.source_book}</span>}
+                      {s.source_book && s.source_page && <span>, </span>}
+                      {s.source_page && <span>Page {s.source_page}</span>}
+                    </span>
+                  )}
+                </div>
                 <span className="text-gray-600">{s.count}</span>
               </div>
             ))}

@@ -57,7 +57,7 @@ export function Larder({ onAddToCart }: LarderProps) {
       });
   };
   const fetchRecipes = () => {
-    fetch('http://localhost:8000/recipes')
+    fetch('http://localhost:8000/recipes?limit=10000')
       .then(res => res.json())
       .then((data: Recipe[]) => setRecipes(data));
   };
@@ -112,12 +112,7 @@ export function Larder({ onAddToCart }: LarderProps) {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {suggestions.slice(0, 12).map(s => {
             const r = recipeMap.get(s.recipe_id);
-            if (!r) return (
-              <div key={s.recipe_id} className="border rounded p-3">
-                <div className="font-semibold">{s.title}</div>
-                <div className="text-xs text-gray-500">Missing: {s.missing_count}</div>
-              </div>
-            );
+            if (!r) return null;
             return (
               <RecipeCard
                 key={r.id}

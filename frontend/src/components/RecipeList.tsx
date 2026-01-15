@@ -24,11 +24,16 @@ export function RecipeList({ onAddToCart }: RecipeListProps) {
   const [bookFilter, setBookFilter] = useState<'include' | 'exclude' | 'none'>('none');
   const [cookWindow, setCookWindow] = useState<'all' | '7d' | '30d' | '90d' | '180d' | '365d'>('all');
   const [cookedCounts, setCookedCounts] = useState<Record<number, number>>({});
+  const NO_INGREDIENTS_TAG = 'No ingredients';
 
   const fetchTags = () => {
     fetch('http://localhost:8000/tags')
       .then(res => res.json())
-      .then(data => setAvailableTags(data))
+      .then(data => {
+        const exists = data.some((t: { name: string }) => t.name === NO_INGREDIENTS_TAG);
+        const next = exists ? data : [...data, { id: -1, name: NO_INGREDIENTS_TAG }];
+        setAvailableTags(next);
+      })
       .catch(err => console.error("Failed to fetch tags", err));
   };
 
@@ -39,12 +44,16 @@ export function RecipeList({ onAddToCart }: RecipeListProps) {
   const fetchRecipes = () => {
     setLoading(true);
     const params = new URLSearchParams();
+    const selectedNoIngredients = selectedTags.includes(NO_INGREDIENTS_TAG);
+    const excludedNoIngredients = excludedTags.includes(NO_INGREDIENTS_TAG);
+    const selectedRealTags = selectedTags.filter(t => t !== NO_INGREDIENTS_TAG);
+    const excludedRealTags = excludedTags.filter(t => t !== NO_INGREDIENTS_TAG);
     if (minRating) params.append('min_rating', minRating.toString());
     if (omniQuery) params.append('q', omniQuery);
     if (ingredientQuery) params.append('ingredient', ingredientQuery);
     if (sortBy) params.append('sort_by', sortBy);
-    selectedTags.forEach(tag => params.append('tags', tag));
-    excludedTags.forEach(tag => params.append('excluded_tags', tag));
+    selectedRealTags.forEach(tag => params.append('tags', tag));
+    excludedRealTags.forEach(tag => params.append('excluded_tags', tag));
     if (unratedFilter !== 'none') params.append('unrated', unratedFilter);
     if (photoFilter !== 'none') params.append('has_photo', photoFilter);
     if (urlFilter !== 'none') params.append('has_url', urlFilter);
@@ -52,8 +61,14 @@ export function RecipeList({ onAddToCart }: RecipeListProps) {
 
     fetch(`http://localhost:8000/recipes?${params.toString()}`)
       .then(res => res.json())
-      .then(data => {
-        setRecipes(data);
+      .then((data: Recipe[]) => {
+        let filtered = data;
+        if (selectedNoIngredients) {
+          filtered = data.filter(r => (r.ingredients || []).length === 0);
+        } else if (excludedNoIngredients) {
+          filtered = data.filter(r => (r.ingredients || []).length > 0);
+        }
+        setRecipes(filtered);
         setLoading(false);
       })
       .catch(err => {

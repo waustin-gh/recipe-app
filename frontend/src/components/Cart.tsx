@@ -28,8 +28,13 @@ export function Cart({ onUpdate }: CartProps) {
   };
 
   const removeFromCart = (itemId: number) => {
-    fetch(`http://localhost:8000/cart/${itemId}`, { method: 'DELETE' })
-      .then(() => {
+    return fetch(`http://localhost:8000/cart/${itemId}`, { method: 'DELETE' })
+      .then(res => {
+        if (!res.ok) {
+          return res.text().then(t => {
+            throw new Error(t || 'Failed to remove from cart');
+          });
+        }
         fetchCart();
         onUpdate();
       });
@@ -42,16 +47,20 @@ export function Cart({ onUpdate }: CartProps) {
       body: JSON.stringify({ recipe_id: recipeId })
     }).then(res => {
       if (res.ok) {
-        setTimeout(() => {
-          // Optimistically remove locally for snappy UX
-          setItems(prev => prev.filter(ci => ci.id !== itemId));
-          // Remove from server cart
-          removeFromCart(itemId);
-          setRemovingIds(prev => {
-            const { [itemId]: _, ...rest } = prev;
-            return rest;
+        removeFromCart(itemId)
+          .then(() => {
+            setRemovingIds(prev => {
+              const { [itemId]: _, ...rest } = prev;
+              return rest;
+            });
+          })
+          .catch(err => {
+            setRemovingIds(prev => {
+              const { [itemId]: _, ...rest } = prev;
+              return rest;
+            });
+            alert('Failed to remove from cart: ' + err.message);
           });
-        }, 250);
       } else {
         res.text().then(t => {
           setRemovingIds(prev => {

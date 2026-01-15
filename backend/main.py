@@ -3,7 +3,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
-from typing import List, Optional
+from typing import Any, List, Optional
 import requests
 import shutil
 import os
@@ -446,7 +446,7 @@ def generate_shopping_list(db: Session = Depends(get_db)):
         "kg": "kg", "kilogram": "kg", "kilograms": "kg",
         "clove": "clove", "cloves": "clove",
         "can": "can", "cans": "can",
-        "inch": "inch", "inches": "inch"
+        "inch": "\"", "inches": "\"", "\"": "\"",
     }
     vol_to_tsp = {"tsp": 1.0, "tbsp": 3.0, "cup": 48.0}
     mass_to_oz = {"oz": 1.0, "lb": 16.0}
@@ -527,8 +527,22 @@ def generate_shopping_list(db: Session = Depends(get_db)):
         if item.endswith("lemon"):
             item = "lemon"
         return item, qty, unit
+    def remove_number_prefix(s: str) -> str:
+        return re.sub(r"^\d+\.\s+", "", s)
     agg = {}
     notes = {}
+    # BEGIN: My simple implementation without all the garbage
+    out = []
+    for ci in cart_items:
+        recipe = ci.recipe
+        scale: int = int((ci.scale or 10.0) / 10.0)
+        print(scale)
+        for ingredient in recipe.ingredients:
+            for _ in range(scale):
+                out.append(ingredient.name)
+    out = sorted(out, key=remove_number_prefix)
+    return {"shopping_list": out}
+    # END: My simple implementation without all the garbage
     for ci in cart_items:
         for ing in ci.recipe.ingredients:
             item, qty, unit = parse_line(ing.name)
@@ -806,6 +820,8 @@ def suggested_recipes(db: Session = Depends(get_db)):
     staples = {"salt", "pepper", "olive oil", "oil", "evoo"}
     out = []
     for r in db.query(models.Recipe).all():
+        if not r.ingredients:
+            continue
         recipe_items = set()
         for ing in r.ingredients:
             item, qty, unit = parse_qty_unit(ing.name)
@@ -815,15 +831,18 @@ def suggested_recipes(db: Session = Depends(get_db)):
             recipe_items.add(name)
         larder_non_implicit = set([n for n in larder_set if n not in staples])
         num_common = len(recipe_items & larder_non_implicit)
-        missing_set = recipe_items - larder_non_implicit
+        missing_non_implicit = recipe_items - larder_non_implicit
+        missing_set = recipe_items - larder_set
         out.append({
             "recipe_id": r.id,
             "title": r.title,
+            "rating": r.rating or 0.0,
+            "missing_non_implicit": len(missing_non_implicit),
             "missing_count": len(missing_set),
-            "missing": list(missing_set)[:10],
+            "missing": list(missing_set),
             "common_count": num_common
         })
-    out.sort(key=lambda x: (-x["common_count"], x["missing_count"]))
+    out.sort(key=lambda x: (-x["common_count"], x["missing_non_implicit"], -x["rating"]))
     return {"suggestions": out}
 
 # Synonyms management
